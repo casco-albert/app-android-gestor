@@ -11,9 +11,12 @@ import android.widget.Toast
 
 object PDFPedidos {
 
-    fun crearPDFEnDescargas(context: Context, lista: List<Pedido>) {
+    fun crearPDFEnDescargas(
+        context: Context,
+        lista: List<Pedido>,
+        fileName: String = "Pedidos_${System.currentTimeMillis()}.pdf"
+    ) {
         val document = buildDocument(lista)
-        val fileName = "Pedidos_${System.currentTimeMillis()}.pdf"
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
@@ -52,50 +55,50 @@ object PDFPedidos {
         val paintBold = Paint().apply { textSize = 12f; isFakeBoldText = true }
         val paintTitle = Paint().apply { textSize = 16f; isFakeBoldText = true }
 
-        val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
-        val page = document.startPage(pageInfo)
-        val canvas = page.canvas
-
-        var y = 40f
         val marginLeft = 40f
 
-        canvas.drawText("Pedidos", marginLeft, y, paintTitle)
-        y += 30f
-
-        canvas.drawText("Cliente", marginLeft, y, paintBold)
-        canvas.drawText("Cant.", 250f, y, paintBold)
-        canvas.drawText("Kilos", 320f, y, paintBold)
-        canvas.drawText("Total Gs.", 400f, y, paintBold)
-        y += 20f
-
-        canvas.drawLine(marginLeft, y, 555f, y, paint)
-        y += 15f
+        // Título y encabezado de columnas, repetidos en cada página
+        val pag = PdfPaginador(document) { canvas, yInicial ->
+            var y = yInicial
+            canvas.drawText("Pedidos", marginLeft, y, paintTitle)
+            y += 30f
+            canvas.drawText("Cliente", marginLeft, y, paintBold)
+            canvas.drawText("Cant.", 250f, y, paintBold)
+            canvas.drawText("Kilos", 320f, y, paintBold)
+            canvas.drawText("Total Gs.", 400f, y, paintBold)
+            y += 20f
+            canvas.drawLine(marginLeft, y, 555f, y, paint)
+            y + 15f
+        }
 
         var totalCantidad = 0
         var totalKilos = 0.0
         var totalPrecio = 0.0
 
         lista.forEach { pedido ->
-            canvas.drawText(pedido.nom, marginLeft, y, paint)
-            canvas.drawText("${pedido.cantidad}", 250f, y, paint)
-            canvas.drawText("%.0f".format(pedido.kilos), 320f, y, paint)
-            canvas.drawText("%.0f".format(pedido.precio), 400f, y, paint)
-            y += 18f
+            pag.reservar(18f)
+            pag.canvas.drawText(pedido.nom, marginLeft, pag.y, paint)
+            pag.canvas.drawText("${pedido.cantidad}", 250f, pag.y, paint)
+            pag.canvas.drawText("%.0f".format(pedido.kilos), 320f, pag.y, paint)
+            pag.canvas.drawText("%.0f".format(pedido.precio), 400f, pag.y, paint)
+            pag.y += 18f
 
             totalCantidad += pedido.cantidad
             totalKilos += pedido.kilos
             totalPrecio += pedido.precio
         }
 
-        y += 10f
-        canvas.drawLine(marginLeft, y, 555f, y, paint)
-        y += 15f
-        canvas.drawText("TOTAL", marginLeft, y, paintBold)
-        canvas.drawText("$totalCantidad", 250f, y, paintBold)
-        canvas.drawText("%.0f".format(totalKilos), 320f, y, paintBold)
-        canvas.drawText("%.0f".format(totalPrecio), 400f, y, paintBold)
+        // Totales: si no entran, van completos a una página nueva
+        pag.reservar(40f)
+        pag.y += 10f
+        pag.canvas.drawLine(marginLeft, pag.y, 555f, pag.y, paint)
+        pag.y += 15f
+        pag.canvas.drawText("TOTAL", marginLeft, pag.y, paintBold)
+        pag.canvas.drawText("$totalCantidad", 250f, pag.y, paintBold)
+        pag.canvas.drawText("%.0f".format(totalKilos), 320f, pag.y, paintBold)
+        pag.canvas.drawText("%.0f".format(totalPrecio), 400f, pag.y, paintBold)
 
-        document.finishPage(page)
+        pag.finalizar()
         return document
     }
 }

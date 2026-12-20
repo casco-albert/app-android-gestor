@@ -88,7 +88,7 @@ class TransformFragment : Fragment() {
                         putInt("pedido_id", item.pedidoId)
                         putInt("cantidad_actual", item.cantidadActual)
                     }
-                    findNavController().navigate(R.id.pedidoFragment, bundle)
+                    findNavController().navigate(R.id.btnNuevoPedido, bundle)
 
                 } else {
                     // Cliente SIN pedido → consultar última carga y crear
@@ -111,7 +111,7 @@ class TransformFragment : Fragment() {
                                 putInt("id_carga", ultimaCarga.id)
                                 putBoolean("es_edicion", false)
                             }
-                            findNavController().navigate(R.id.pedidoFragment, bundle)
+                            findNavController().navigate(R.id.btnNuevoPedido, bundle)
                         }
                         override fun onFailure(call: Call<ApiResponse<Carga>>, t: Throwable) {
                             Toast.makeText(

@@ -104,53 +104,37 @@ object ExportUtils {
 
             val outputStream = resolver.openOutputStream(it)
             val document = PdfDocument()
-            val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
 
-            val page = document.startPage(pageInfo)
-            val canvas = page.canvas
-            val paint = Paint()
+            val paintTitulo = Paint().apply { textSize = 16f; isFakeBoldText = true }
+            val paintBold = Paint().apply { textSize = 10f; isFakeBoldText = true }
+            val paint = Paint().apply { textSize = 10f }
 
-            var y = 40
-
-            // Título
-            paint.textSize = 16f
-            paint.isFakeBoldText = true
-            canvas.drawText("Reporte de Deudas", 40f, y.toFloat(), paint)
-
-            y += 30
-
-            // Encabezados CORREGIDOS
-            paint.textSize = 10f
-            paint.isFakeBoldText = true
-
-            canvas.drawText("Cliente", 40f, y.toFloat(), paint)
-            canvas.drawText("Fecha", 150f, y.toFloat(), paint)
-            canvas.drawText("Cantidad", 230f, y.toFloat(), paint)
-            canvas.drawText("Saldo Ant.", 300f, y.toFloat(), paint)
-            canvas.drawText("Pagos", 380f, y.toFloat(), paint)
-            canvas.drawText("Total", 460f, y.toFloat(), paint)
-
-            y += 20
-            paint.isFakeBoldText = false
+            // Título y encabezados, repetidos en cada página
+            val pag = PdfPaginador(document) { canvas, yInicial ->
+                var y = yInicial
+                canvas.drawText("Reporte de Deudas", 40f, y, paintTitulo)
+                y += 30f
+                canvas.drawText("Cliente", 40f, y, paintBold)
+                canvas.drawText("Fecha", 150f, y, paintBold)
+                canvas.drawText("Cantidad", 230f, y, paintBold)
+                canvas.drawText("Saldo Ant.", 300f, y, paintBold)
+                canvas.drawText("Pagos", 380f, y, paintBold)
+                canvas.drawText("Total", 460f, y, paintBold)
+                y + 20f
+            }
 
             // Datos
             for (item in lista) {
-
-                canvas.drawText(item.cliente, 40f, y.toFloat(), paint)
-                canvas.drawText(formatearFecha(item.deuFecha), 150f, y.toFloat(), paint)
-                canvas.drawText(item.deuCantidad.toString(), 230f, y.toFloat(), paint)
-                canvas.drawText(formatearNumero(item.saldoAnterior), 300f, y.toFloat(), paint)
-                canvas.drawText(formatearNumero(item.totalDeuda), 460f, y.toFloat(), paint)
-
-                y += 20
-
-                if (y > 800) {
-                    document.finishPage(page)
-                    break
-                }
+                pag.reservar(20f)
+                pag.canvas.drawText(item.cliente, 40f, pag.y, paint)
+                pag.canvas.drawText(formatearFecha(item.deuFecha), 150f, pag.y, paint)
+                pag.canvas.drawText(item.deuCantidad.toString(), 230f, pag.y, paint)
+                pag.canvas.drawText(formatearNumero(item.saldoAnterior), 300f, pag.y, paint)
+                pag.canvas.drawText(formatearNumero(item.totalDeuda), 460f, pag.y, paint)
+                pag.y += 20f
             }
 
-            document.finishPage(page)
+            pag.finalizar()
             document.writeTo(outputStream)
             document.close()
             outputStream?.close()

@@ -155,12 +155,45 @@ class PedidoFragment : Fragment() {
             return
         }
 
-        val cliente = listaClientes.find { it.id == cliId }
+        // Abierto desde el menú (sin cli_id): usar el cliente elegido en el spinner
+        val cliente = if (cliId != 0) {
+            listaClientes.find { it.id == cliId }
+        } else {
+            listaClientes.getOrNull(spinnerClientes.selectedItemPosition)
+        }
         if (cliente == null) {
             Toast.makeText(requireContext(), "Cliente no válido", Toast.LENGTH_SHORT).show()
             return
         }
 
+        // Abierto desde el menú (sin id_carga): usar la última carga
+        if (idCarga == 0) {
+            api.obtenerUltimaCarga().enqueue(object : Callback<ApiResponse<Carga>> {
+                override fun onResponse(
+                    call: Call<ApiResponse<Carga>>,
+                    response: Response<ApiResponse<Carga>>
+                ) {
+                    if (!isAdded) return
+                    val ultimaCarga = response.body()?.data
+                    if (ultimaCarga == null) {
+                        Toast.makeText(requireContext(), "No hay carga activa", Toast.LENGTH_SHORT).show()
+                        return
+                    }
+                    idCarga = ultimaCarga.id
+                    enviarPedido(cliente, cantidad)
+                }
+                override fun onFailure(call: Call<ApiResponse<Carga>>, t: Throwable) {
+                    if (!isAdded) return
+                    Toast.makeText(requireContext(), "Error al obtener carga: ${t.message}", Toast.LENGTH_SHORT).show()
+                }
+            })
+            return
+        }
+
+        enviarPedido(cliente, cantidad)
+    }
+
+    private fun enviarPedido(cliente: Cliente, cantidad: Int) {
         val pedido = PedidoRequest(
             cli_id = cliente.id,
             id_carga = idCarga,

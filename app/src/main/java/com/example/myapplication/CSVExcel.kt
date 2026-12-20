@@ -19,9 +19,11 @@ object CSVPedidos {
         return csv.toByteArray()
     }
 
-    fun crearCSVEnDescargas(context: Context, lista: List<Pedido>) {
-        val fileName = "Pedidos_${System.currentTimeMillis()}.csv"
-
+    fun crearCSVEnDescargas(
+        context: Context,
+        lista: List<Pedido>,
+        fileName: String = "Pedidos_${System.currentTimeMillis()}.csv"
+    ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // API 29+
             val values = ContentValues().apply {

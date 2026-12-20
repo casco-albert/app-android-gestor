@@ -35,7 +35,7 @@
         android:label="Nuevo Cliente"
         tools:layout="@layout/fragment_cliente" />
     <fragment
-        android:id="@+id/pedidoFragment"
+        android:id="@+id/btnNuevoPedido"
         android:name="com.example.myapplication.PedidoFragment"
         android:label="Nuevo Pedido"
         android:layout="@layout/fragment_pedidos" />

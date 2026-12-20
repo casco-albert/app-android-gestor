@@ -203,7 +203,9 @@ class PedidosListFragment : Fragment() {
             return
         }
 
-        val cargaNombre = listaCargas.firstOrNull { it.id == idCargaSeleccionada }?.descripcion ?: "carga"
+        // Quitar caracteres no válidos en nombres de archivo (ej. "/" en la descripción)
+        val cargaNombre = (listaCargas.firstOrNull { it.id == idCargaSeleccionada }?.descripcion ?: "carga")
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
         val fileName: String
         val mimeType: String
         val contenido: ByteArray
@@ -212,10 +214,20 @@ class PedidosListFragment : Fragment() {
             fileName = "Pedidos_$cargaNombre.pdf"
             mimeType = "application/pdf"
             contenido = PDFPedidos.generarBytes(requireContext(), listaPedidos)
+            // Además de compartir, guardar una copia en Descargas
+            PDFPedidos.crearPDFEnDescargas(
+                requireContext(), listaPedidos,
+                "Pedidos_${cargaNombre}_${System.currentTimeMillis()}.pdf"
+            )
         } else {
             fileName = "Pedidos_$cargaNombre.csv"
             mimeType = "text/csv"
             contenido = CSVPedidos.generarBytes(listaPedidos)
+            // Además de compartir, guardar una copia en Descargas
+            CSVPedidos.crearCSVEnDescargas(
+                requireContext(), listaPedidos,
+                "Pedidos_${cargaNombre}_${System.currentTimeMillis()}.csv"
+            )
         }
 
         // Guardar en caché

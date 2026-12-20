@@ -38,10 +38,6 @@ object ExportPDF {
         resolver.openOutputStream(uri)?.use { outputStream ->
 
             val document = PdfDocument()
-            val page = document.startPage(
-                PdfDocument.PageInfo.Builder(595, 842, 1).create()
-            )
-            val canvas = page.canvas
 
             val paint = Paint().apply { textSize = 12f }
             val paintBold = Paint().apply {
@@ -54,33 +50,28 @@ object ExportPDF {
             val xMonto    = 340f
             val xSaldo    = 450f
 
-            var y = 50f
-
-            // Encabezados
-            canvas.drawText("Fecha",    xFecha,   y, paintBold)
-            canvas.drawText("Cliente",  xCliente, y, paintBold)
-            canvas.drawText("Monto",    xMonto,   y, paintBold)
-            canvas.drawText("Saldo",    xSaldo,   y, paintBold)
-
-            y += 15f
-            canvas.drawLine(40f, y, 550f, y, paintBold)
-            y += 20f
-
-            for (item in listaOrdenada) {
-                canvas.drawText(item.fecha,                       xFecha,   y, paint)
-                canvas.drawText(item.nombreCliente,               xCliente, y, paint)
-                canvas.drawText(formato.format(item.monto),       xMonto,   y, paint)
-                canvas.drawText(formato.format(item.saldo),       xSaldo,   y, paint)
-
-                y += 20f
-
-                if (y > 800) {
-                    document.finishPage(page)
-                    y = 50f
-                }
+            // Encabezados, repetidos en cada página
+            val pag = PdfPaginador(document) { canvas, yInicial ->
+                var y = yInicial + 10f
+                canvas.drawText("Fecha",    xFecha,   y, paintBold)
+                canvas.drawText("Cliente",  xCliente, y, paintBold)
+                canvas.drawText("Monto",    xMonto,   y, paintBold)
+                canvas.drawText("Saldo",    xSaldo,   y, paintBold)
+                y += 15f
+                canvas.drawLine(40f, y, 550f, y, paintBold)
+                y + 20f
             }
 
-            document.finishPage(page)
+            for (item in listaOrdenada) {
+                pag.reservar(20f)
+                pag.canvas.drawText(item.fecha,                   xFecha,   pag.y, paint)
+                pag.canvas.drawText(item.nombreCliente,           xCliente, pag.y, paint)
+                pag.canvas.drawText(formato.format(item.monto),   xMonto,   pag.y, paint)
+                pag.canvas.drawText(formato.format(item.saldo),   xSaldo,   pag.y, paint)
+                pag.y += 20f
+            }
+
+            pag.finalizar()
             document.writeTo(outputStream)
             document.close()
         }
