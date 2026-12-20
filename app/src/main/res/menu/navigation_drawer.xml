@@ -37,4 +37,21 @@
             android:icon="@drawable/outline_contract_edit_24"
             android:title="@string/btnDeudaManual" />
     </group>
+
+    <!-- Sesión. "Usuarios" solo se muestra a los admin (MainActivity) -->
+    <group android:id="@+id/grupoSesion">
+        <item
+            android:id="@+id/btnUsuarios"
+            android:icon="@drawable/baseline_account_circle_24"
+            android:title="@string/btnUsuarios"
+            android:visible="false" />
+        <item
+            android:id="@+id/btnCambiarPassword"
+            android:icon="@android:drawable/ic_lock_lock"
+            android:title="@string/btnCambiarPassword" />
+        <item
+            android:id="@+id/btnCerrarSesion"
+            android:icon="@android:drawable/ic_lock_power_off"
+            android:title="@string/btnCerrarSesion" />
+    </group>
 </menu>

@@ -1,5 +1,7 @@
 package com.example.myapplication.ui
 
+import com.example.myapplication.App
+import com.example.myapplication.SesionManager
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -10,18 +12,30 @@ object RetrofitClient {
 
     private const val BASE_URL = "https://actecnhology.com/api/"
 
+    // El log completo incluye contraseñas (login) y tokens: solo en builds debug
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
-        level = HttpLoggingInterceptor.Level.BODY
+        level = if (App.esDebug) HttpLoggingInterceptor.Level.BODY else HttpLoggingInterceptor.Level.NONE
     }
 
     private val okHttpClient = OkHttpClient.Builder()
         .addInterceptor(loggingInterceptor)
         .addInterceptor { chain ->
-            val request = chain.request().newBuilder()
+            val builder = chain.request().newBuilder()
                 .addHeader("Accept", "application/json")
                 .addHeader("Content-Type", "application/json")
-                .build()
-            chain.proceed(request)
+
+            // Sesión iniciada: el backend identifica al usuario por este token
+            SesionManager.token?.let { builder.header("Authorization", "Bearer $it") }
+
+            val response = chain.proceed(builder.build())
+
+            // 401 = token vencido o revocado → volver al login.
+            // En auth/login un 401 significa usuario o contraseña incorrectos, no sesión vencida.
+            val esLogin = chain.request().url.encodedPath.endsWith("/auth/login")
+            if (response.code == 401 && !esLogin) {
+                SesionManager.sesionVencida()
+            }
+            response
         }
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)

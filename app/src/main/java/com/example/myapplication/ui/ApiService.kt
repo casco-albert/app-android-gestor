@@ -11,6 +11,12 @@ import com.example.myapplication.CobroResponse
 import com.example.myapplication.DeudaClienteDTO
 import com.example.myapplication.DeudaManual
 import com.example.myapplication.DeudaManualRequest
+import com.example.myapplication.CambiarPasswordRequest
+import com.example.myapplication.LoginRequest
+import com.example.myapplication.LoginResponse
+import com.example.myapplication.UsuarioApp
+import com.example.myapplication.UsuarioRequest
+import com.example.myapplication.UsuarioResponse
 import com.example.myapplication.HistorialCobroDTO
 import com.example.myapplication.Pedido
 import com.example.myapplication.PedidoRequest
@@ -89,6 +95,32 @@ interface ApiService {
     fun getClientesConDeuda(): Call<ApiResponse<List<Cliente>>>
     @GET("cobros")
     fun getCobros(): Call<ApiResponse<List<HistorialCobroDTO>>>
+
+    // SESIÓN
+    @POST("auth/login")
+    fun login(@Body body: LoginRequest): Call<LoginResponse>
+
+    @POST("auth/logout")
+    fun logout(): Call<ApiResponse<Any>>
+
+    @GET("auth/yo")
+    fun yo(): Call<UsuarioResponse>
+
+    @PUT("auth/password")
+    fun cambiarPassword(@Body body: CambiarPasswordRequest): Call<ApiResponse<Any>>
+
+    // USUARIOS (solo admin)
+    @GET("usuarios")
+    fun getUsuarios(): Call<ApiResponse<List<UsuarioApp>>>
+
+    @POST("usuarios")
+    fun crearUsuario(@Body body: UsuarioRequest): Call<ApiResponse<UsuarioApp>>
+
+    @PUT("usuarios/{id}")
+    fun actualizarUsuario(@Path("id") id: Int, @Body body: UsuarioRequest): Call<ApiResponse<UsuarioApp>>
+
+    @DELETE("usuarios/{id}")
+    fun eliminarUsuario(@Path("id") id: Int): Call<ApiResponse<Any>>
 
     // DEUDAS MANUALES (sin pedido)
     @GET("deudas/manuales")

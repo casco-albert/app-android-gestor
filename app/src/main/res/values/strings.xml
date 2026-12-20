@@ -28,6 +28,9 @@
     <string name="btnNuevaCarga">Nueva Carga</string>
     <string name="btnHistorialCobro">Historial de Cobranza</string>
     <string name="btnDeudaManual">Deudas manuales</string>
+    <string name="btnUsuarios">Usuarios</string>
+    <string name="btnCambiarPassword">Cambiar contraseña</string>
+    <string name="btnCerrarSesion">Cerrar sesión</string>
 
     //Pantalla Nuevo CARGA
     <string name="guardar_carga">Guardar Carga</string>
