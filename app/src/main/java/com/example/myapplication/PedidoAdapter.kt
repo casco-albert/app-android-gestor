@@ -45,7 +45,9 @@ class PedidoAdapter(
 
         val pedido = lista[position]
 
-        holder.txtNro.text = pedido.nro_pedido ?: ""
+        // Número consecutivo según la ubicación en la lista (1, 2, 3...).
+        // La lista llega ordenada por la ubicación del cliente (clientes.rec, de menor a mayor).
+        holder.txtNro.text = (position + 1).toString()
         holder.txtClienteId.text = pedido.nom ?: "N/A"
         holder.txtCantidad.text = pedido.cantidad.toString()
         holder.txtKilo.text = formato.format(pedido.kilos)
