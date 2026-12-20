@@ -10,6 +10,7 @@ import android.widget.*
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.example.myapplication.ui.RetrofitClient
 import retrofit2.Call
 import retrofit2.Callback
@@ -24,6 +25,8 @@ class HistorialCobrosFragment : Fragment() {
     private lateinit var spClientes: Spinner
     private lateinit var etFechaIni: EditText
     private lateinit var etFechaFin: EditText
+    private lateinit var tvTotal: TextView
+    private lateinit var swipe: SwipeRefreshLayout
 
     private var listaCobros: List<HistorialCobro> = listOf()
     private var clientes: List<Pair<Int, String>> = listOf()
@@ -41,6 +44,11 @@ class HistorialCobrosFragment : Fragment() {
         spClientes  = view.findViewById(R.id.spClientes)
         etFechaIni  = view.findViewById(R.id.etFechaIni)
         etFechaFin  = view.findViewById(R.id.etFechaFin)
+        tvTotal     = view.findViewById(R.id.tvTotalCobrado)
+        swipe       = view.findViewById(R.id.swipeHistorial)
+
+        swipe.setOnRefreshListener { cargarDatos() }
+        view.findViewById<ImageButton>(R.id.btnLimpiarFiltros).setOnClickListener { limpiarFiltros() }
 
         adapter = HistorialCobroAdapter(mutableListOf())
         rvHistorial.adapter = adapter
@@ -58,12 +66,12 @@ class HistorialCobrosFragment : Fragment() {
             Toast.makeText(requireContext(), "Excel generado", Toast.LENGTH_SHORT).show()
         }
 
-        cargarDatos()
-
+        // Los datos se cargan en onResume (corre también al abrir la pantalla)
         return view
     }
 
     private fun cargarDatos() {
+        swipe.isRefreshing = true
         RetrofitClient.api
             .getCobros()
             .enqueue(object : Callback<ApiResponse<List<HistorialCobroDTO>>> {
@@ -71,13 +79,14 @@ class HistorialCobrosFragment : Fragment() {
                     call: Call<ApiResponse<List<HistorialCobroDTO>>>,
                     response: Response<ApiResponse<List<HistorialCobroDTO>>>
                 ) {
+                    if (!isAdded || view == null) return
+                    swipe.isRefreshing = false
                     if (response.isSuccessful && response.body()?.success == true) {
 
                         listaCobros = response.body()?.data
                             ?.map { HistorialCobroMapper.fromDTO(it) }
                             ?: emptyList()
 
-                        adapter.actualizarLista(listaCobros)
                         cargarSpinnerClientes()
 
                     } else {
@@ -89,12 +98,19 @@ class HistorialCobrosFragment : Fragment() {
                     call: Call<ApiResponse<List<HistorialCobroDTO>>>,
                     t: Throwable
                 ) {
+                    if (!isAdded || view == null) return
+                    swipe.isRefreshing = false
                     Toast.makeText(requireContext(), "Sin conexión: ${t.message}", Toast.LENGTH_LONG).show()
                 }
             })
     }
 
     private fun cargarSpinnerClientes() {
+        // Recordar el cliente elegido para no perder el filtro al recargar
+        val idSeleccionado = spClientes.selectedItemPosition
+            .takeIf { it > 0 && it - 1 < clientes.size }
+            ?.let { clientes[it - 1].first }
+
         clientes = listaCobros
             .map { Pair(it.idCliente, it.nombreCliente) }
             .distinctBy { it.first }
@@ -108,9 +124,13 @@ class HistorialCobrosFragment : Fragment() {
             listaSpinner
         )
         adapterSpinner.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        spClientes.onItemSelectedListener = null
         spClientes.adapter = adapterSpinner
+        val posicion = clientes.indexOfFirst { it.first == idSeleccionado } + 1   // 0 = "Todos"
+        spClientes.setSelection(posicion, false)
 
         configurarFiltros()
+        aplicarFiltros(posicion)
     }
 
     private fun configurarFiltros() {
@@ -120,8 +140,6 @@ class HistorialCobrosFragment : Fragment() {
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
-        etFechaIni.setOnFocusChangeListener { _, _ -> aplicarFiltros(spClientes.selectedItemPosition) }
-        etFechaFin.setOnFocusChangeListener { _, _ -> aplicarFiltros(spClientes.selectedItemPosition) }
     }
 
     private fun aplicarFiltros(position: Int) {
@@ -153,6 +171,17 @@ class HistorialCobrosFragment : Fragment() {
         }
 
         adapter.actualizarLista(listaFiltrada)
+        tvTotal.text = "Total cobrado: ${MontoFormato.gs(listaFiltrada.sumOf { it.monto })}  ·  ${listaFiltrada.size} cobros"
+    }
+
+    private fun limpiarFiltros() {
+        etFechaIni.setText("")
+        etFechaFin.setText("")
+        if (spClientes.selectedItemPosition != 0) {
+            spClientes.setSelection(0)   // el listener vuelve a aplicar los filtros
+        } else {
+            aplicarFiltros(0)
+        }
     }
 
     // Convierte timestamp segundos → dd/MM/yyyy para comparar fechas

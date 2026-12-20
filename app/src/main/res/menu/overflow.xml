@@ -20,4 +20,8 @@
         android:id="@+id/btnHistorialCobro"
         android:icon="@drawable/rounded_account_balance_wallet_24"
         android:title="@string/btnHistorialCobro" />
+    <item
+        android:id="@+id/btnDeudaManual"
+        android:icon="@drawable/outline_contract_edit_24"
+        android:title="@string/btnDeudaManual" />
 </menu>

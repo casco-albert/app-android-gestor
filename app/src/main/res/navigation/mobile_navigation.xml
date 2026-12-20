@@ -55,6 +55,11 @@
         android:label="Historial de Cobranza"
         android:layout="@layout/fragment_historial_cobros" />
     <fragment
+        android:id="@+id/btnDeudaManual"
+        android:name="com.example.myapplication.DeudaManualFragment"
+        android:label="@string/btnDeudaManual"
+        tools:layout="@layout/fragment_deuda_manual" />
+    <fragment
         android:id="@+id/nav_inicio"
         android:name="com.example.myapplication.InicioFragment"
         android:label="Inicio"

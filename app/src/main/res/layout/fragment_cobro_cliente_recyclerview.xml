@@ -23,15 +23,50 @@
         android:hint="Buscar..."
         android:padding="10dp"
         android:background="@android:drawable/edit_text"
-        android:layout_marginBottom="12dp"
+        android:layout_marginBottom="8dp"
         android:inputType="text"
         android:drawableStart="@android:drawable/ic_menu_search"
         android:drawablePadding="8dp"/>
 
-    <!-- LISTA -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rvClientes"
+    <!-- TOTAL ADEUDADO -->
+    <TextView
+        android:id="@+id/tvTotalDeuda"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"/>
+        android:layout_height="wrap_content"
+        android:text="Deuda total: —"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:textColor="#D32F2F"
+        android:background="#FFF3F3"
+        android:padding="10dp"
+        android:layout_marginBottom="8dp"/>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <!-- LISTA (deslizar hacia abajo para recargar) -->
+        <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+            android:id="@+id/swipeCobros"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvClientes"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"/>
+
+        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+        <TextView
+            android:id="@+id/tvSinDeudas"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:text="No hay clientes con deuda pendiente"
+            android:textColor="#757575"
+            android:visibility="gone"/>
+
+    </FrameLayout>
 
 </LinearLayout>

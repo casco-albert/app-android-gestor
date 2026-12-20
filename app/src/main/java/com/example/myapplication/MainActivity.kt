@@ -84,6 +84,10 @@ class MainActivity : AppCompatActivity() {
                 navController.navigate(R.id.btnHistorialCobro)
                 true
             }
+            R.id.btnDeudaManual -> {
+                navController.navigate(R.id.btnDeudaManual)
+                true
+            }
             else -> super.onOptionsItemSelected(item)
         }
     }

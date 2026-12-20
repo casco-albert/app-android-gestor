@@ -83,6 +83,16 @@
 
             </com.google.android.material.textfield.TextInputLayout>
 
+            <!-- Rellena el monto con la deuda completa -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCobrarTodo"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:minWidth="0dp"
+                android:text="Todo"/>
+
             <ImageButton
                 android:id="@+id/btnCobrar"
                 android:layout_width="48dp"

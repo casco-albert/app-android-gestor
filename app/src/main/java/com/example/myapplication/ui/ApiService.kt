@@ -9,6 +9,8 @@ import com.example.myapplication.ClienteItem
 import com.example.myapplication.CobroRequest
 import com.example.myapplication.CobroResponse
 import com.example.myapplication.DeudaClienteDTO
+import com.example.myapplication.DeudaManual
+import com.example.myapplication.DeudaManualRequest
 import com.example.myapplication.HistorialCobroDTO
 import com.example.myapplication.Pedido
 import com.example.myapplication.PedidoRequest
@@ -87,5 +89,15 @@ interface ApiService {
     fun getClientesConDeuda(): Call<ApiResponse<List<Cliente>>>
     @GET("cobros")
     fun getCobros(): Call<ApiResponse<List<HistorialCobroDTO>>>
+
+    // DEUDAS MANUALES (sin pedido)
+    @GET("deudas/manuales")
+    fun getDeudasManuales(): Call<ApiResponse<List<DeudaManual>>>
+
+    @POST("deudas/manual")
+    fun crearDeudaManual(@Body body: DeudaManualRequest): Call<ApiResponse<Any>>
+
+    @DELETE("deudas/manual/{id}")
+    fun eliminarDeudaManual(@Path("id") id: Int): Call<ApiResponse<Any>>
 }
 

@@ -27,6 +27,7 @@
     <string name="btnCobroCliente">Nueva Cobranza</string>
     <string name="btnNuevaCarga">Nueva Carga</string>
     <string name="btnHistorialCobro">Historial de Cobranza</string>
+    <string name="btnDeudaManual">Deudas manuales</string>
 
     //Pantalla Nuevo CARGA
     <string name="guardar_carga">Guardar Carga</string>

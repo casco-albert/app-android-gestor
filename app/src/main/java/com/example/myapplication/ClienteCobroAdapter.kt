@@ -1,9 +1,11 @@
 package com.example.myapplication
 
+import android.content.Context
 import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -16,170 +18,181 @@ import com.example.myapplication.ui.RetrofitClient
 import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
-import java.text.DecimalFormat
-import java.util.Locale
 
+/**
+ * Lista de clientes con deuda para registrar cobros.
+ *
+ * Los saldos llegan ya cargados desde el fragment ([saldosIniciales]); un saldo null
+ * significa que no se pudo consultar, y ese cliente no se puede cobrar hasta recargar.
+ * [onCambio] avisa al fragment del total adeudado y la cantidad de clientes, para el resumen.
+ */
 class ClienteCobroAdapter(
-    clientes: List<Cliente>
+    clientes: List<Cliente>,
+    saldosIniciales: Map<Int, Double?>,
+    private val onCambio: (totalDeuda: Double, cantidadClientes: Int) -> Unit
 ) : RecyclerView.Adapter<ClienteCobroAdapter.ViewHolder>() {
 
-    private val listaOriginal    = clientes.toMutableList()
-    private val clientesConDeuda = clientes.toMutableList()
-    private val saldos           = mutableMapOf<Int, Double>()
-    private val expandidos       = mutableSetOf<Int>()
-    private val formato          = DecimalFormat.getNumberInstance(Locale("es", "PY"))
+    private val saldos = saldosIniciales.toMutableMap()
 
-    inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-        val tvNombre     : TextView     = view.findViewById(R.id.tvNombreCliente)
-        val tvDeuda      : TextView     = view.findViewById(R.id.tvDeudaCliente)
-        val ivFlecha     : ImageView    = view.findViewById(R.id.ivFlecha)
-        val layoutHeader : LinearLayout = view.findViewById(R.id.layoutClienteHeader)
-        val layoutCobro  : LinearLayout = view.findViewById(R.id.layoutCobro)
-        val etMonto      : EditText     = view.findViewById(R.id.etMontoCobro)
-        val btnCobrar    : ImageButton  = view.findViewById(R.id.btnCobrar)
+    // Clientes con saldo pendiente (o desconocido); los de saldo 0 no se muestran
+    private val listaOriginal = clientes
+        .filter { saldos[it.id]?.let { s -> s > 0 } ?: true }
+        .toMutableList()
+    private val visibles = mutableListOf<Cliente>()
+
+    private val expandidos = mutableSetOf<Int>()
+    private val enProceso = mutableSetOf<Int>()   // evita registrar el mismo cobro dos veces
+    private var filtro = ""
+    private lateinit var appContext: Context
+
+    init {
+        ordenarYFiltrar()
     }
 
+    inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+        val tvNombre      : TextView     = view.findViewById(R.id.tvNombreCliente)
+        val tvDeuda       : TextView     = view.findViewById(R.id.tvDeudaCliente)
+        val ivFlecha      : ImageView    = view.findViewById(R.id.ivFlecha)
+        val layoutHeader  : LinearLayout = view.findViewById(R.id.layoutClienteHeader)
+        val layoutCobro   : LinearLayout = view.findViewById(R.id.layoutCobro)
+        val etMonto       : EditText     = view.findViewById(R.id.etMontoCobro)
+        val btnCobrarTodo : Button       = view.findViewById(R.id.btnCobrarTodo)
+        val btnCobrar     : ImageButton  = view.findViewById(R.id.btnCobrar)
+        var clienteId     : Int          = -1   // cliente mostrado, para limpiar el monto al reciclar
+    }
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        appContext = recyclerView.context.applicationContext
+    }
+
+    override fun getItemCount() = visibles.size
+
+    // ── Listeners una sola vez por vista (no en cada bind) ─────
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context)
             .inflate(R.layout.item_cliente_cobro, parent, false)
-        return ViewHolder(view)
-    }
+        val holder = ViewHolder(view)
 
-    override fun getItemCount() = clientesConDeuda.size
-
-    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        val cliente       = clientesConDeuda[position]
-        val estaExpandido = expandidos.contains(cliente.id)
-
-        // ── Nombre ─────────────────────────────────────────────
-        holder.tvNombre.text = cliente.nom
-
-        // ── Saldo (cache o API) ────────────────────────────────
-        val saldoCacheado = saldos[cliente.id]
-        if (saldoCacheado != null) {
-            mostrarSaldo(holder, saldoCacheado)
-        } else {
-            holder.tvDeuda.text = "Cargando..."
-            cargarSaldo(cliente.id) { saldo ->
-                saldos[cliente.id] = saldo
-                mostrarSaldo(holder, saldo)
-                ordenarPorSaldo()
-            }
-        }
-
-        // ── Accordion ──────────────────────────────────────────
-        holder.layoutCobro.visibility = if (estaExpandido) View.VISIBLE else View.GONE
-        holder.ivFlecha.rotation      = if (estaExpandido) 180f else 0f
+        MontoFormato.aplicarFormatoMiles(holder.etMonto)
 
         holder.layoutHeader.setOnClickListener {
-            if (expandidos.contains(cliente.id)) {
-                expandidos.remove(cliente.id)
-            } else {
-                expandidos.add(cliente.id)
-                holder.etMonto.setText("")
-            }
-            notifyItemChanged(position)
+            val cliente = clienteDe(holder) ?: return@setOnClickListener
+            if (!expandidos.remove(cliente.id)) expandidos.add(cliente.id)
+            holder.etMonto.setText("")
+            holder.etMonto.error = null
+            notifyItemChanged(holder.bindingAdapterPosition)
         }
 
-        // ── Formato miles paraguayo ────────────────────────────
-        formatoMilesPY(holder.etMonto)
+        holder.btnCobrarTodo.setOnClickListener {
+            val cliente = clienteDe(holder) ?: return@setOnClickListener
+            val saldo = saldos[cliente.id] ?: return@setOnClickListener
+            holder.etMonto.setText(saldo.toLong().toString())   // el formateador agrega los puntos
+            holder.etMonto.error = null
+        }
 
-        // ── Botón cobrar ───────────────────────────────────────
         holder.btnCobrar.setOnClickListener {
-            val montoStr = holder.etMonto.text.toString().trim()
+            val cliente = clienteDe(holder) ?: return@setOnClickListener
+            validarYConfirmar(holder, cliente)
+        }
 
-            if (montoStr.isEmpty()) {
-                holder.etMonto.error = "Ingresá un monto"
-                return@setOnClickListener
+        return holder
+    }
+
+    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+        val cliente = visibles[position]
+        val expandido = expandidos.contains(cliente.id)
+        val procesando = enProceso.contains(cliente.id)
+
+        if (holder.clienteId != cliente.id) {
+            holder.etMonto.setText("")
+            holder.etMonto.error = null
+            holder.clienteId = cliente.id
+        }
+
+        holder.tvNombre.text = cliente.nom
+        mostrarSaldo(holder.tvDeuda, saldos[cliente.id], procesando)
+
+        holder.layoutCobro.visibility = if (expandido) View.VISIBLE else View.GONE
+        holder.ivFlecha.rotation = if (expandido) 180f else 0f
+
+        holder.btnCobrar.isEnabled = !procesando
+        holder.btnCobrar.alpha = if (procesando) 0.4f else 1f
+        holder.btnCobrarTodo.isEnabled = !procesando && saldos[cliente.id] != null
+    }
+
+    private fun clienteDe(holder: ViewHolder): Cliente? {
+        val pos = holder.bindingAdapterPosition
+        return if (pos == RecyclerView.NO_POSITION) null else visibles[pos]
+    }
+
+    private fun mostrarSaldo(tv: TextView, saldo: Double?, procesando: Boolean) {
+        when {
+            procesando -> {
+                tv.text = "Procesando..."
+                tv.setTextColor(Color.GRAY)
             }
-
-            val monto = montoStr.replace(".", "").toDoubleOrNull()
-            if (monto == null || monto <= 0) {
-                holder.etMonto.error = "Monto inválido"
-                return@setOnClickListener
+            saldo == null -> {
+                tv.text = "Saldo no disponible"
+                tv.setTextColor(Color.GRAY)
             }
-
-            val deudaActual = saldos[cliente.id] ?: 0.0
-            if (monto > deudaActual) {
-                holder.etMonto.error = "Supera la deuda pendiente"
-                return@setOnClickListener
+            else -> {
+                tv.text = MontoFormato.gs(saldo)
+                tv.setTextColor(
+                    when {
+                        saldo <= 0     -> Color.parseColor("#2E7D32")
+                        saldo > 999000 -> Color.parseColor("#D32F2F")
+                        else           -> Color.parseColor("#E65100")
+                    }
+                )
             }
-
-            mostrarDialogConfirmacion(holder, cliente, monto, position, deudaActual)
         }
     }
 
-    // ── Ordenar por saldo descendente ─────────────────────────
+    // ── Validación y confirmación ──────────────────────────────
 
-    private fun ordenarPorSaldo() {
-        clientesConDeuda.sortByDescending { saldos[it.id] ?: 0.0 }
-        notifyDataSetChanged()
-    }
+    private fun validarYConfirmar(holder: ViewHolder, cliente: Cliente) {
+        val deudaActual = saldos[cliente.id]
+        if (deudaActual == null) {
+            holder.etMonto.error = "No se pudo cargar el saldo. Deslizá hacia abajo para recargar"
+            return
+        }
 
-    // ── Mostrar saldo con color ────────────────────────────────
-
-    private fun mostrarSaldo(holder: ViewHolder, saldo: Double) {
-        holder.tvDeuda.text = "Gs. ${formato.format(saldo)}"
-        holder.tvDeuda.setTextColor(
-            when {
-                saldo <= 0     -> Color.parseColor("#2E7D32")
-                saldo > 999000 -> Color.parseColor("#D32F2F")
-                else           -> Color.parseColor("#E65100")
+        val monto = MontoFormato.leer(holder.etMonto)
+        when {
+            monto == null -> {
+                holder.etMonto.error = "Ingresá un monto"
+                return
             }
-        )
-    }
+            monto <= 0 -> {
+                holder.etMonto.error = "Monto inválido"
+                return
+            }
+            monto > deudaActual -> {
+                holder.etMonto.error = "Supera la deuda pendiente"
+                return
+            }
+        }
 
-    // ── Dialog de confirmación ─────────────────────────────────
-
-    private fun mostrarDialogConfirmacion(
-        holder      : ViewHolder,
-        cliente     : Cliente,
-        monto       : Double,
-        position    : Int,
-        deudaActual : Double
-    ) {
         AlertDialog.Builder(holder.itemView.context)
             .setTitle("Confirmar cobro")
             .setMessage(
                 "Cliente: ${cliente.nom}\n" +
-                        "Monto a cobrar: Gs. ${formato.format(monto)}\n" +
-                        "Deuda pendiente: Gs. ${formato.format(deudaActual)}\n\n" +
+                        "Monto a cobrar: ${MontoFormato.gs(monto!!)}\n" +
+                        "Deuda pendiente: ${MontoFormato.gs(deudaActual)}\n" +
+                        "Saldo después del cobro: ${MontoFormato.gs(deudaActual - monto)}\n\n" +
                         "¿Confirmás el cobro?"
             )
-            .setPositiveButton("Confirmar") { _, _ ->
-                registrarCobro(cliente.id, monto, position, holder, deudaActual)
-            }
+            .setPositiveButton("Confirmar") { _, _ -> registrarCobro(cliente.id, monto) }
             .setNegativeButton("Cancelar", null)
             .show()
     }
 
-    // ── API: cargar saldo ──────────────────────────────────────
-
-    private fun cargarSaldo(cliId: Int, onResult: (Double) -> Unit) {
-        RetrofitClient.api
-            .getSaldoCliente(cliId)
-            .enqueue(object : Callback<SaldoResponse> {
-                override fun onResponse(
-                    call: Call<SaldoResponse>,
-                    response: Response<SaldoResponse>
-                ) {
-                    onResult(response.body()?.saldo ?: 0.0)
-                }
-                override fun onFailure(call: Call<SaldoResponse>, t: Throwable) {
-                    onResult(0.0)
-                }
-            })
-    }
-
     // ── API: registrar cobro ───────────────────────────────────
 
-    private fun registrarCobro(
-        cliId       : Int,
-        monto       : Double,
-        position    : Int,
-        holder      : ViewHolder,
-        deudaActual : Double
-    ) {
+    private fun registrarCobro(cliId: Int, monto: Double) {
+        if (!enProceso.add(cliId)) return   // ya hay un cobro en curso para este cliente
+        notificarCliente(cliId)
+
         RetrofitClient.api
             .registrarCobro(CobroRequest(cli_id = cliId, monto = monto))
             .enqueue(object : Callback<ApiResponse<CobroResponse>> {
@@ -188,92 +201,72 @@ class ClienteCobroAdapter(
                     response: Response<ApiResponse<CobroResponse>>
                 ) {
                     if (response.isSuccessful && response.body()?.success == true) {
-
-                        Toast.makeText(
-                            holder.itemView.context,
-                            "Cobro registrado ✓",
-                            Toast.LENGTH_SHORT
-                        ).show()
-
-                        holder.etMonto.setText("")
+                        toast("Cobro registrado ✓")
                         expandidos.remove(cliId)
-
-                        // Invalidar caché y recargar saldo real desde la API
-                        saldos.remove(cliId)
-                        holder.tvDeuda.text = "Actualizando..."
-
-                        cargarSaldo(cliId) { nuevoSaldo ->
-                            saldos[cliId] = nuevoSaldo
-                            mostrarSaldo(holder, nuevoSaldo)
-
-                            val idx = clientesConDeuda.indexOfFirst { it.id == cliId }
-                            if (idx != -1) {
-                                if (nuevoSaldo <= 0) {
-                                    clientesConDeuda.removeAt(idx)
-                                    notifyItemRemoved(idx)
-                                } else {
-                                    ordenarPorSaldo()
-                                }
-                            }
-                        }
-
+                        recargarSaldo(cliId)
                     } else {
-                        Toast.makeText(
-                            holder.itemView.context,
-                            "Error al registrar cobro",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        enProceso.remove(cliId)
+                        notificarCliente(cliId)
+                        toast(ApiErrores.mensaje(response, "Error al registrar cobro"))
                     }
                 }
 
                 override fun onFailure(call: Call<ApiResponse<CobroResponse>>, t: Throwable) {
-                    Toast.makeText(
-                        holder.itemView.context,
-                        "Sin conexión: ${t.message}",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    enProceso.remove(cliId)
+                    notificarCliente(cliId)
+                    toast("Sin conexión: ${t.message}")
                 }
             })
     }
 
-    // ── Filtro de búsqueda ─────────────────────────────────────
+    /** Vuelve a pedir el saldo real al backend después de un cobro. */
+    private fun recargarSaldo(cliId: Int) {
+        RetrofitClient.api
+            .getSaldoCliente(cliId)
+            .enqueue(object : Callback<SaldoResponse> {
+                override fun onResponse(call: Call<SaldoResponse>, response: Response<SaldoResponse>) {
+                    terminar(if (response.isSuccessful) response.body()?.saldo else null)
+                }
+                override fun onFailure(call: Call<SaldoResponse>, t: Throwable) {
+                    terminar(null)
+                }
 
-    fun filtrar(texto: String) {
-        clientesConDeuda.clear()
-        clientesConDeuda.addAll(
-            listaOriginal.filter { it.nom.contains(texto, ignoreCase = true) }
-        )
-        ordenarPorSaldo()
+                private fun terminar(nuevoSaldo: Double?) {
+                    enProceso.remove(cliId)
+                    saldos[cliId] = nuevoSaldo
+                    if (nuevoSaldo != null && nuevoSaldo <= 0) {
+                        // Deuda saldada: sale de la lista (también de la lista sin filtrar)
+                        listaOriginal.removeAll { it.id == cliId }
+                        toast("Deuda saldada ✓")
+                    }
+                    ordenarYFiltrar()
+                }
+            })
     }
 
-    // ── Formato miles paraguayo ────────────────────────────────
+    // ── Filtro y orden ─────────────────────────────────────────
 
-    private fun formatoMilesPY(editText: EditText) {
-        val formatter = DecimalFormat("#,###").apply {
-            decimalFormatSymbols = decimalFormatSymbols.apply {
-                groupingSeparator = '.'
-            }
-        }
-        var current = ""
-        editText.addTextChangedListener(object : android.text.TextWatcher {
-            override fun afterTextChanged(s: android.text.Editable?) {
-                if (s.toString() != current) {
-                    editText.removeTextChangedListener(this)
-                    val cleanString = s.toString().replace("[^\\d]".toRegex(), "")
-                    if (cleanString.isNotEmpty()) {
-                        val parsed    = cleanString.toLong()
-                        val formatted = if (parsed >= 1000) formatter.format(parsed) else parsed.toString()
-                        current = formatted
-                        editText.setText(formatted)
-                        editText.setSelection(formatted.length)
-                    } else {
-                        current = ""
-                    }
-                    editText.addTextChangedListener(this)
-                }
-            }
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-        })
+    fun filtrar(texto: String) {
+        filtro = texto
+        ordenarYFiltrar()
+    }
+
+    fun totalDeuda(): Double = listaOriginal.sumOf { saldos[it.id] ?: 0.0 }
+
+    private fun ordenarYFiltrar() {
+        listaOriginal.sortByDescending { saldos[it.id] ?: 0.0 }
+        visibles.clear()
+        visibles.addAll(listaOriginal.filter { it.nom.contains(filtro, ignoreCase = true) })
+        notifyDataSetChanged()
+        onCambio(totalDeuda(), listaOriginal.size)
+    }
+
+    private fun notificarCliente(cliId: Int) {
+        val idx = visibles.indexOfFirst { it.id == cliId }
+        if (idx != -1) notifyItemChanged(idx)
+    }
+
+    private fun toast(msg: String) {
+        if (::appContext.isInitialized) Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show()
     }
 }
