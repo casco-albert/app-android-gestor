@@ -2,6 +2,7 @@ package com.example.myapplication
 
 import android.graphics.Color
 import android.os.Bundle
+import android.util.Patterns
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -22,7 +23,7 @@ import retrofit2.Callback
 import retrofit2.Response
 
 /**
- * Gestión de usuarios (solo admin): crear, editar nombre/rol/activo/contraseña y eliminar.
+ * Gestión de usuarios (solo admin): crear, editar nombre/correo/rol/activo/contraseña y eliminar.
  * El backend impide que un admin se desactive, se quite el rol o se elimine a sí mismo,
  * y que quede sin ningún admin activo; esos errores se muestran tal cual llegan.
  */
@@ -87,9 +88,11 @@ class UsuariosFragment : Fragment() {
         val vista = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_usuario, null)
         val tilNombre   = vista.findViewById<TextInputLayout>(R.id.tilNombreUsuario)
         val tilUsuario  = vista.findViewById<TextInputLayout>(R.id.tilUsuarioUsuario)
+        val tilEmail    = vista.findViewById<TextInputLayout>(R.id.tilEmailUsuario)
         val tilPassword = vista.findViewById<TextInputLayout>(R.id.tilPasswordUsuario)
         val etNombre    = vista.findViewById<TextInputEditText>(R.id.etNombreUsuario)
         val etUsuario   = vista.findViewById<TextInputEditText>(R.id.etUsuarioUsuario)
+        val etEmail     = vista.findViewById<TextInputEditText>(R.id.etEmailUsuario)
         val etPassword  = vista.findViewById<TextInputEditText>(R.id.etPasswordUsuario)
         val swAdmin     = vista.findViewById<SwitchCompat>(R.id.swAdmin)
         val swActivo    = vista.findViewById<SwitchCompat>(R.id.swActivo)
@@ -98,6 +101,7 @@ class UsuariosFragment : Fragment() {
         if (existente != null) {
             etNombre.setText(existente.name)
             etUsuario.setText(existente.usuario)
+            etEmail.setText(existente.email.orEmpty())
             etUsuario.isEnabled = false   // el nombre de usuario no se cambia
             tilPassword.hint = "Nueva contraseña (opcional)"
             swAdmin.isChecked = existente.esAdmin
@@ -118,6 +122,7 @@ class UsuariosFragment : Fragment() {
             btn.setOnClickListener {
                 val nombre = etNombre.text.toString().trim()
                 val usuario = etUsuario.text.toString().trim().lowercase()
+                val email = etEmail.text.toString().trim().lowercase()
                 val password = etPassword.text.toString()
 
                 tilNombre.error = if (nombre.isEmpty()) "Ingresá el nombre" else null
@@ -127,21 +132,28 @@ class UsuariosFragment : Fragment() {
                     !usuario.matches(Regex("[a-z0-9_-]+")) -> "Solo letras, números, - y _ (sin espacios)"
                     else -> null
                 }
+                tilEmail.error = when {
+                    // Un usuario anterior sin correo se puede seguir editando sin cargarlo
+                    email.isEmpty() -> if (esNuevo || !existente?.email.isNullOrEmpty()) "Ingresá el correo" else null
+                    !Patterns.EMAIL_ADDRESS.matcher(email).matches() -> "Correo no válido"
+                    else -> null
+                }
                 tilPassword.error = when {
                     esNuevo && password.length < 8 -> "Mínimo 8 caracteres"
                     !esNuevo && password.isNotEmpty() && password.length < 8 -> "Mínimo 8 caracteres"
                     else -> null
                 }
-                if (tilNombre.error != null || tilUsuario.error != null || tilPassword.error != null) return@setOnClickListener
+                if (listOf(tilNombre, tilUsuario, tilEmail, tilPassword).any { it.error != null }) return@setOnClickListener
 
                 val rol = if (swAdmin.isChecked) "admin" else "usuario"
                 val llamada = if (existente == null) {
-                    RetrofitClient.api.crearUsuario(UsuarioRequest(name = nombre, usuario = usuario, password = password, rol = rol))
+                    RetrofitClient.api.crearUsuario(UsuarioRequest(name = nombre, usuario = usuario, email = email, password = password, rol = rol))
                 } else {
                     RetrofitClient.api.actualizarUsuario(
                         existente.id,
                         UsuarioRequest(
                             name = nombre,
+                            email = email.ifEmpty { null },
                             rol = rol,
                             activo = swActivo.isChecked,
                             password = password.ifEmpty { null }

@@ -6,7 +6,8 @@ data class UsuarioApp(
     val name: String,
     val usuario: String,
     val rol: String,      // "admin" o "usuario"
-    val activo: Boolean
+    val activo: Boolean,
+    val email: String? = null   // null en usuarios creados antes de pedir el correo
 ) {
     val esAdmin: Boolean get() = rol == "admin"
 }
@@ -46,6 +47,7 @@ data class CambiarPasswordRequest(
 data class UsuarioRequest(
     val name: String? = null,
     val usuario: String? = null,
+    val email: String? = null,
     val password: String? = null,
     val rol: String? = null,
     val activo: Boolean? = null
