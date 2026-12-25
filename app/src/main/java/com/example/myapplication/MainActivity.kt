@@ -4,10 +4,13 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.updateLayoutParams
 import androidx.navigation.NavController
 import androidx.navigation.findNavController
 import androidx.navigation.fragment.NavHostFragment
@@ -48,6 +51,17 @@ class MainActivity : AppCompatActivity() {
             supportFragmentManager.findFragmentById(R.id.nav_host_fragment_content_main) as NavHostFragment
 
         navController = navHostFragment.navController
+
+        // Inicio ocupa todo el ancho (imagen de fondo); las demás pantallas llevan margen lateral
+        val contenedor = findViewById<View>(R.id.nav_host_fragment_content_main)
+        val margen = resources.getDimensionPixelSize(R.dimen.fragment_horizontal_margin)
+        navController.addOnDestinationChangedListener { _, destino, _ ->
+            val lateral = if (destino.id == R.id.nav_inicio) 0 else margen
+            contenedor.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                leftMargin = lateral
+                rightMargin = lateral
+            }
+        }
 
         // 🔥 Configuración global (Drawer + Top level)
         appBarConfiguration = AppBarConfiguration(
